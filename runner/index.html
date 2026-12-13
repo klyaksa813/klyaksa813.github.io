@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Alpine Extreme - Endless Runner</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        body {
+            overflow: hidden;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #87CEEB;
+            touch-action: none;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+        
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .hud-panel {
+            position: absolute;
+            top: 20px;
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 12px 24px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            color: #1a3b5c;
+            font-weight: 800;
+            font-size: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        #score-panel { left: 20px; }
+        #speed-panel { right: 20px; }
+        
+        #coin-panel {
+            left: 50%;
+            transform: translateX(-50%);
+            color: #b8860b;
+        }
+        
+        .coin-icon {
+            width: 24px;
+            height: 24px;
+            background: radial-gradient(circle, #ffd700 0%, #b8860b 100%);
+            border-radius: 50%;
+            border: 2px solid #fff;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
+        }
+        
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 165, 0, 0.85), rgba(255, 69, 0, 0.85));
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 20;
+            transition: opacity 0.3s;
+        }
+        
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .overlay h1 {
+            font-size: 64px;
+            color: #fff;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+            font-weight: 900;
+        }
+        
+        .overlay h2 {
+            font-size: 24px;
+            color: #fff;
+            opacity: 0.9;
+            margin-bottom: 40px;
+            font-weight: 400;
+            letter-spacing: 2px;
+        }
+        
+        .overlay .stats {
+            font-size: 28px;
+            color: #fff;
+            font-weight: 700;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .blink-text {
+            font-size: 22px;
+            color: #fff;
+            font-weight: 600;
+            animation: blink 1.5s infinite;
+            text-align: center;
+            padding: 15px 30px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 30px;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.98); }
+        }
+        
+        #loading-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #87CEEB;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+            pointer-events: auto;
+        }
+        
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 6px solid rgba(255,255,255,0.3);
+            border-top: 6px solid #fff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #loading-text {
+            color: #fff;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <div class="spinner"></div>
+        <div id="loading-text">ЗАГРУЗКА АЛЬПИЙСКИХ СКЛОНОВ...</div>
+    </div>
+
+    <div id="ui-layer">
+        <div id="score-panel" class="hud-panel">
+            <span>SCORE:</span>
+            <span id="score-val">0</span>
+        </div>
+        
+        <div id="coin-panel" class="hud-panel">
+            <div class="coin-icon"></div>
+            <span id="coin-val">0</span>
+        </div>
+        
+        <div id="speed-panel" class="hud-panel">
+            <span id="speed-val">0</span>
+            <span>km/h</span>
+        </div>
+
+        <div id="start-screen" class="overlay">
+            <h1>CITY RUSH</h1>
+            <h2>ALPINE EXTREME</h2>
+            <div class="blink-text">Нажми ПРОБЕЛ или тапни для старта</div>
+        </div>
+
+        <div id="gameover-screen" class="overlay hidden">
+            <h1>CITY RUSH</h1>
+            <div class="stats">Счет: <span id="final-score">0</span></div>
+            <div class="stats">Монеты: <span id="final-coins">0</span></div>
+            <div class="blink-text">Нажми ПРОБЕЛ или тапни для рестарта</div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        // --- КОНФИГУРАЦИЯ ---
+        const CONFIG = {
+            laneWidth: 3.5,
+            baseSpeed: 15,
+            maxSpeed: 35,
+            speedIncrement: 0.5,
+            gravity: -30,
+            jumpForce: 12,
+            chunkLength: 40,
+            renderDistance: 120,
+            fogColor: 0x87CEEB,
+            skyColor: 0x87CEEB
+        };
+
+        // --- СОСТОЯНИЕ ИГРЫ ---
+        const state = {
+            isPlaying: false,
+            isGameOver: false,
+            isLoading: true,
+            score: 0,
+            coins: 0,
+            speed: CONFIG.baseSpeed,
+            lane: 0, // -1, 0, 1
+            targetX: 0,
+            velocityY: 0,
+            isJumping: false,
+            playerBaseY: 0,
+            distance: 0
+        };
+
+        // --- THREE.JS ПЕРЕМЕННЫЕ ---
+        let scene, camera, renderer, clock;
+        let player, mixer;
+        let roadSegments = [];
+        let obstacles = [];
+        let coinObjects = [];
+        let decorations = [];
+        let particles = [];
+        
+        // Материалы (переиспользуемые)
+        const materials = {
+            snow: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.1 }),
+            ice: new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x0088ff, emissiveIntensity: 0.5, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.8 }),
+            stone: new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.9 }),
+            wood: new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 }),
+            woodLight: new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 }),
+            window: new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xff8800, emissiveIntensity: 0.8 }),
+            coin: new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.9, roughness: 0.2, emissive: 0xffaa00, emissiveIntensity: 0.3 }),
+            obstacleLog: new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.9 }),
+            obstacleRock: new THREE.MeshStandardMaterial({ color: 0x696969, roughness: 0.8 }),
+            treeTrunk: new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.9 }),
+            treeLeaves: new THREE.MeshStandardMaterial({ color: 0x2d4c1e, roughness: 0.8 })
+        };
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        function init() {
+            // Сцена
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(CONFIG.skyColor);
+            scene.fog = new THREE.Fog(CONFIG.fogColor, 30, CONFIG.renderDistance);
+
+            // Камера
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 5, 8);
+
+            // Рендерер
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.1;
+            document.getElementById('gameCanvas').appendChild(renderer.domElement);
+
+            // Освещение
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+            scene.add(hemiLight);
+
+            const ambientLight = new THREE.AmbientLight(0x87CEEB, 0.4);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xFFF5E6, 1.2);
+            dirLight.position.set(10, 20, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 50;
+            dirLight.shadow.camera.left = -20;
+            dirLight.shadow.camera.right = 20;
+            dirLight.shadow.camera.top = 20;
+            dirLight.shadow.camera.bottom = -20;
+            scene.add(dirLight);
+
+            clock = new THREE.Clock();
+
+            // Загрузка игрока
+            loadPlayer();
+
+            // Обработчики событий
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('touchstart', onTouchStart, { passive: false });
+            document.addEventListener('touchend', onTouchEnd, { passive: false });
+
+            // Начальная генерация
+            for (let i = 0; i < 6; i++) {
+                spawnChunk(-i * CONFIG.chunkLength);
+            }
+
+            animate();
+        }
+
+        function loadPlayer() {
+            const loader = new GLTFLoader();
+            loader.load(
+                'player_game.glb',
+                (gltf) => {
+                    player = gltf.scene;
+                    
+                    // Масштабирование до высоты ~2.0
+                    const box = new THREE.Box3().setFromObject(player);
+                    const height = box.max.y - box.min.y;
+                    const scale = 2.0 / height;
+                    player.scale.setScalar(scale);
+                    
+                    // Пересчет bounding box после масштабирования
+                    const box2 = new THREE.Box3().setFromObject(player);
+                    state.playerBaseY = -box2.min.y;
+                    player.position.y = state.playerBaseY;
+                    
+                    // Поворот лицом вперед (-Z)
+                    player.rotation.y = Math.PI;
+                    
+                    // Тени
+                    player.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+                        }
+                    });
+                    
+                    scene.add(player);
+                    
+                    // Анимация
+                    mixer = new THREE.AnimationMixer(player);
+                    const clip = gltf.animations.find(a => 
+                        a.name.toLowerCase().includes('run') || a.name.toLowerCase().includes('walk')
+                    );
+                    if (clip) {
+                        mixer.clipAction(clip).play();
+                    }
+                    
+                    state.isLoading = false;
+                    document.getElementById('loading-screen').style.display = 'none';
+                },
+                undefined,
+                (error) => {
+                    console.warn('Модель не найдена, используется fallback:', error);
+                    createFallbackPlayer();
+                    state.isLoading = false;
+                    document.getElementById('loading-screen').style.display = 'none';
+                }
+            );
+        }
+
+        function createFallbackPlayer() {
+            const geometry = new THREE.CapsuleGeometry(0.5, 1, 4, 8);
+            const material = new THREE.MeshStandardMaterial({ color: 0xff4444, roughness: 0.5 });
+            player = new THREE.Mesh(geometry, material);
+            player.castShadow = true;
+            player.receiveShadow = true;
+            
+            // Для капсулы высотой 2 (radius 0.5 + height 1), центр находится на Y=1.0
+            state.playerBaseY = 1.0;
+            player.position.y = state.playerBaseY;
+            
+            scene.add(player);
+        }
+
+        // --- ГЕНЕРАЦИЯ МИРА ---
+        function spawnChunk(zPosition) {
+            // 1. Дорожный сегмент
+            const segmentGroup = new THREE.Group();
+            segmentGroup.position.z = zPosition;
+            
+            // Снежное покрытие
+            const roadGeo = new THREE.BoxGeometry(CONFIG.laneWidth * 3 + 2, 0.2, CONFIG.chunkLength);
+            const road = new THREE.Mesh(roadGeo, materials.snow);
+            road.receiveShadow = true;
+            segmentGroup.add(road);
+            
+            // Ледяные гребни (разметка)
+            for (let i = -1; i <= 1; i += 2) {
+                const ridgeGeo = new THREE.BoxGeometry(0.2, 0.25, CONFIG.chunkLength);
+                const ridge = new THREE.Mesh(ridgeGeo, materials.ice);
+                ridge.position.set(i * CONFIG.laneWidth / 2, 0.15, 0);
+                segmentGroup.add(ridge);
+            }
+            
+            // Каменные бордюры
+            for (let i = -1; i <= 1; i += 2) {
+                const curbGeo = new THREE.BoxGeometry(1, 0.8, CONFIG.chunkLength);
+                const curb = new THREE.Mesh(curbGeo, materials.stone);
+                curb.position.set(i * (CONFIG.laneWidth * 1.5 + 1), 0.3, 0);
+                curb.castShadow = true;
+                curb.receiveShadow = true;
+                segmentGroup.add(curb);
+                
+                // Снежные насыпи
+                const snowGeo = new THREE.BoxGeometry(1.2, 0.4, CONFIG.chunkLength);
+                const snow = new THREE.Mesh(snowGeo, materials.snow);
+                snow.position.set(i * (CONFIG.laneWidth * 1.5 + 1), 0.7, 0);
+                segmentGroup.add(snow);
+            }
+            
+            scene.add(segmentGroup);
+            roadSegments.push(segmentGroup);
+            
+            // 2. Декорации и объекты (только если не начальный стартовый блок)
+            if (zPosition < -20) {
+                spawnDecorations(zPosition);
+                spawnObstacles(zPosition);
+                spawnCoins(zPosition);
+            }
+        }
+
+        function spawnDecorations(zPosition) {
+            const sides = [-1, 1];
+            sides.forEach(side => {
+                if (Math.random() > 0.3) {
+                    const type = Math.random();
+                    const x = side * (CONFIG.laneWidth * 2 + 2 + Math.random() * 5);
+                    
+                    if (type < 0.4) {
+                        // Шале
+                        const chalet = new THREE.Group();
+                        
+                        // Основание
+                        const baseH = 3 + Math.random() * 3;
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(4, baseH, 4), materials.wood);
+                        base.position.y = baseH / 2;
+                        base.castShadow = true;
+                        chalet.add(base);
+                        
+                        // Крыша
+                        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2, 4), materials.snow);
+                        roof.position.y = baseH + 1;
+                        roof.rotation.y = Math.PI / 4;
+                        roof.castShadow = true;
+                        chalet.add(roof);
+                        
+                        // Окна
+                        const winGeo = new THREE.PlaneGeometry(0.8, 0.8);
+                        const win1 = new THREE.Mesh(winGeo, materials.window);
+                        win1.position.set(0, baseH / 2, 2.01);
+                        chalet.add(win1);
+                        
+                        const win2 = new THREE.Mesh(winGeo, materials.window);
+                        win2.position.set(-1.2, baseH / 2, 2.01);
+                        chalet.add(win2);
+                        
+                        const win3 = new THREE.Mesh(winGeo, materials.window);
+                        win3.position.set(1.2, baseH / 2, 2.01);
+                        chalet.add(win3);
+                        
+                        chalet.position.set(x, 0, zPosition - Math.random() * CONFIG.chunkLength);
+                        scene.add(chalet);
+                        decorations.push(chalet);
+                    } else {
+                        // Ель
+                        const tree = new THREE.Group();
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 1.5, 6), materials.treeTrunk);
+                        trunk.position.y = 0.75;
+                        trunk.castShadow = true;
+                        tree.add(trunk);
+                        
+                        const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4, 8), materials.treeLeaves);
+                        leaves.position.y = 3;
+                        leaves.castShadow = true;
+                        tree.add(leaves);
+                        
+                        // Снег на ели
+                        const snowCap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1, 8), materials.snow);
+                        snowCap.position.y = 3.5;
+                        tree.add(snowCap);
+                        
+                        tree.position.set(x, 0, zPosition - Math.random() * CONFIG.chunkLength);
+                        scene.add(tree);
+                        decorations.push(tree);
+                    }
+                }
+            });
+        }
+
+        function spawnObstacles(zPosition) {
+            const lanes = [-1, 0, 1];
+            // Спавним 1-2 препятствия на сегмент
+            const count = 1 + Math.floor(Math.random() * 2);
+            const usedLanes = [];
+            
+            for (let i = 0; i < count; i++) {
+                let lane;
+                do {
+                    lane = lanes[Math.floor(Math.random() * lanes.length)];
+                } while (usedLanes.includes(lane));
+                usedLanes.push(lane);
+                
+                const isLow = Math.random() > 0.5;
+                const x = lane * CONFIG.laneWidth;
+                const z = zPosition - Math.random() * (CONFIG.chunkLength - 5);
+                
+                if (isLow) {
+                    // Бревно (перепрыгнуть)
+                    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.5, 8), materials.obstacleLog);
+                    log.rotation.z = Math.PI / 2;
+                    log.position.set(x, 0.6, z);
+                    log.castShadow = true;
+                    log.receiveShadow = true;
+                    log.userData = { type: 'obstacle', width: 2.5, height: 1.2, lane: lane };
+                    scene.add(log);
+                    obstacles.push(log);
+                } else {
+                    // Валун (обойти)
+                    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2), materials.obstacleRock);
+                    rock.position.set(x, 1.2, z);
+                    rock.castShadow = true;
+                    rock.receiveShadow = true;
+                    rock.userData = { type: 'obstacle', width: 2, height: 2.4, lane: lane };
+                    scene.add(rock);
+                    obstacles.push(rock);
+                }
+            }
+        }
+
+        function spawnCoins(zPosition) {
+            const lanes = [-1, 0, 1];
+            const lane = lanes[Math.floor(Math.random() * lanes.length)];
+            const x = lane * CONFIG.laneWidth;
+            const z = zPosition - Math.random() * CONFIG.chunkLength;
+            
+            // Группа из 3-5 снежинок-монет
+            const count = 3 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < count; i++) {
+                const coin = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), materials.coin);
+                coin.position.set(x, 1.5, z - i * 2.5);
+                coin.castShadow = true;
+                coin.userData = { type: 'coin', active: true, lane: lane };
+                scene.add(coin);
+                coinObjects.push(coin);
+            }
+        }
+
+        // --- ЧАСТИЦЫ ---
+        function spawnSnowExplosion(position) {
+            for (let i = 0; i < 30; i++) {
+                const geo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                const particle = new THREE.Mesh(geo, mat);
+                
+                particle.position.copy(position);
+                particle.position.x += (Math.random() - 0.5) * 1.5;
+                particle.position.y += (Math.random() - 0.5) * 1.5;
+                particle.position.z += (Math.random() - 0.5) * 1.5;
+                
+                particle.userData = {
+                    velocity: new THREE.Vector3(
+                        (Math.random() - 0.5) * 10,
+                        Math.random() * 10,
+                        (Math.random() - 0.5) * 10
+                    ),
+                    life: 1.0
+                };
+                
+                scene.add(particle);
+                particles.push(particle);
+            }
+        }
+
+        // --- УПРАВЛЕНИЕ ---
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        function onKeyDown(event) {
+            if (state.isLoading) return;
+            
+            if (event.code === 'Space') {
+                event.preventDefault();
+                if (!state.isPlaying && !state.isGameOver) {
+                    startGame();
+                } else if (state.isGameOver) {
+                    resetGame();
+                } else {
+                    jump();
+                }
+                return;
+            }
+            
+            if (!state.isPlaying || state.isGameOver) return;
+            
+            if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
+                changeLane(-1);
+            } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
+                changeLane(1);
+            } else if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+                jump();
+            }
+        }
+
+        function onTouchStart(event) {
+            if (state.isLoading) return;
+            touchStartX = event.touches[0].clientX;
+            touchStartY = event.touches[0].clientY;
+            
+            if (!state.isPlaying || state.isGameOver) {
+                // Тап для старта/рестарта
+                const touch = event.touches[0];
+                // Простая проверка на тап (без свайпа) будет в touchEnd
+            }
+        }
+
+        function onTouchEnd(event) {
+            if (state.isLoading) return;
+            event.preventDefault();
+            
+            const touchEndX = event.changedTouches[0].clientX;
+            const touchEndY = event.changedTouches[0].clientY;
+            
+            const dx = touchEndX - touchStartX;
+            const dy = touchEndY - touchStartY;
+            
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+                // Тап
+                if (!state.isPlaying && !state.isGameOver) {
+                    startGame();
+                } else if (state.isGameOver) {
+                    resetGame();
+                }
+                return;
+            }
+            
+            if (!state.isPlaying || state.isGameOver) return;
+            
+            if (Math.abs(dx) > Math.abs(dy)) {
+                // Горизонтальный свайп
+                if (dx > 30) changeLane(1);
+                else if (dx < -30) changeLane(-1);
+            } else {
+                // Вертикальный свайп
+                if (dy < -30) jump();
+            }
+        }
+
+        function changeLane(direction) {
+            const newLane = state.lane + direction;
+            if (newLane >= -1 && newLane <= 1) {
+                state.lane = newLane;
+                state.targetX = state.lane * CONFIG.laneWidth;
+            }
+        }
+
+        function jump() {
+            if (!state.isJumping) {
+                state.velocityY = CONFIG.jumpForce;
+                state.isJumping = true;
+            }
+        }
+
+        function startGame() {
+            state.isPlaying = true;
+            document.getElementById('start-screen').classList.add('hidden');
+        }
+
+        function resetGame() {
+            state.isPlaying = true;
+            state.isGameOver = false;
+            state.score = 0;
+            state.coins = 0;
+            state.speed = CONFIG.baseSpeed;
+            state.lane = 0;
+            state.targetX = 0;
+            state.velocityY = 0;
+            state.isJumping = false;
+            state.distance = 0;
+            
+            player.position.set(0, state.playerBaseY, 0);
+            player.rotation.z = 0;
+            
+            // Очистка объектов
+            obstacles.forEach(o => scene.remove(o));
+            obstacles = [];
+            coinObjects.forEach(c => scene.remove(c));
+            coinObjects = [];
+            decorations.forEach(d => scene.remove(d));
+            decorations = [];
+            
+            // Пересоздание дороги
+            roadSegments.forEach(r => scene.remove(r));
+            roadSegments = [];
+            for (let i = 0; i < 6; i++) {
+                spawnChunk(-i * CONFIG.chunkLength);
+            }
+            
+            document.getElementById('gameover-screen').classList.add('hidden');
+            updateUI();
+        }
+
+        function gameOver() {
+            state.isPlaying = false;
+            state.isGameOver = true;
+            spawnSnowExplosion(player.position);
+            
+            document.getElementById('final-score').textContent = Math.floor(state.score);
+            document.getElementById('final-coins').textContent = state.coins;
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        // --- ИГРОВОЙ ЦИКЛ ---
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const dt = Math.min(clock.getDelta(), 0.1);
+            
+            if (mixer && state.isPlaying) {
+                mixer.update(dt);
+            }
+            
+            if (state.isPlaying && !state.isGameOver) {
+                // Увеличение скорости
+                state.speed = Math.min(CONFIG.maxSpeed, state.speed + CONFIG.speedIncrement * dt);
+                state.distance += state.speed * dt;
+                state.score += state.speed * dt * 0.1;
+                
+                // Движение игрока вперед (фактически двигаем игрока по -Z, но для простоты камеры
+                // будем двигать игрока по -Z, а камеру за ним)
+                player.position.z -= state.speed * dt;
+                
+                // Плавное перемещение между полосами
+                player.position.x += (state.targetX - player.position.x) * 10 * dt;
+                
+                // Наклон при перестроении
+                const tilt = (player.position.x - state.targetX) * 0.1;
+                player.rotation.z = tilt;
+                
+                // Физика прыжка
+                if (state.isJumping) {
+                    state.velocityY += CONFIG.gravity * dt;
+                    player.position.y += state.velocityY * dt;
+                    
+                    if (player.position.y <= state.playerBaseY) {
+                        player.position.y = state.playerBaseY;
+                        state.velocityY = 0;
+                        state.isJumping = false;
+                    }
+                }
+                
+                // Камера следует за игроком
+                camera.position.z = player.position.z + 8;
+                camera.position.x += (player.position.x * 0.5 - camera.position.x) * 5 * dt;
+                camera.lookAt(player.position.x, player.position.y + 1, player.position.z - 5);
+                
+                // Обновление света и теней вместе с камерой
+                scene.children.forEach(child => {
+                    if (child.isDirectionalLight) {
+                        child.position.z = player.position.z + 10;
+                        child.target.position.z = player.position.z;
+                        child.target.updateMatrixWorld();
+                    }
+                });
+                
+                // Рециклинг дороги
+                roadSegments.forEach(segment => {
+                    if (segment.position.z > player.position.z + 20) {
+                        segment.position.z -= 6 * CONFIG.chunkLength;
+                        // Очистка старых объектов на этом сегменте и спавн новых
+                        // Для простоты: удаляем все объекты дальше Z + 20 и спавним новые впереди
+                    }
+                });
+                
+                // Управление объектами
+                updateObjects();
+                checkCollisions();
+                updateUI();
+            }
+            
+            // Обновление частиц (работает всегда для эффекта взрыва)
+            updateParticles(dt);
+            
+            // Вращение монет
+            coinObjects.forEach(coin => {
+                if (coin.userData.active) {
+                    coin.rotation.y += 2 * dt;
+                    coin.rotation.z += 1 * dt;
+                }
+            });
+            
+            renderer.render(scene, camera);
+        }
+
+        function updateObjects() {
+            const playerZ = player.position.z;
+            const spawnZ = playerZ - CONFIG.renderDistance;
+            
+            // Рециклинг препятствий
+            obstacles.forEach(obs => {
+                if (obs.position.z > playerZ + 10) {
+                    obs.position.z = spawnZ - Math.random() * 20;
+                    obs.position.x = ([-1, 0, 1][Math.floor(Math.random() * 3)]) * CONFIG.laneWidth;
+                    obs.userData.active = true;
+                }
+            });
+            
+            // Рециклинг монет
+            coinObjects.forEach(coin => {
+                if (coin.position.z > playerZ + 10) {
+                    coin.position.z = spawnZ - Math.random() * 20;
+                    coin.position.x = ([-1, 0, 1][Math.floor(Math.random() * 3)]) * CONFIG.laneWidth;
+                    coin.userData.active = true;
+                }
+            });
+            
+            // Рециклинг дороги и декора (упрощенный)
+            roadSegments.forEach(seg => {
+                if (seg.position.z > playerZ + 20) {
+                    seg.position.z -= 6 * CONFIG.chunkLength;
+                }
+            });
+            
+            decorations.forEach(dec => {
+                if (dec.position.z > playerZ + 20) {
+                    dec.position.z -= 6 * CONFIG.chunkLength;
+                    dec.position.x = (Math.random() > 0.5 ? 1 : -1) * (CONFIG.laneWidth * 2 + 2 + Math.random() * 5);
+                }
+            });
+        }
+
+        function checkCollisions() {
+            const playerBox = new THREE.Box3().setFromObject(player);
+            // Уменьшаем хитбокс игрока для честности
+            playerBox.expandByScalar(-0.3);
+            
+            // Препятствия
+            for (let obs of obstacles) {
+                if (!obs.userData.active) continue;
+                
+                const obsBox = new THREE.Box3().setFromObject(obs);
+                if (playerBox.intersectsBox(obsBox)) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            // Монеты
+            for (let coin of coinObjects) {
+                if (!coin.userData.active) continue;
+                
+                const coinBox = new THREE.Box3().setFromObject(coin);
+                if (playerBox.intersectsBox(coinBox)) {
+                    coin.userData.active = false;
+                    coin.visible = false;
+                    state.coins++;
+                    state.score += 50;
+                }
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.userData.life -= dt * 1.5;
+                
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particles.splice(i, 1);
+                    continue;
+                }
+                
+                p.userData.velocity.y += CONFIG.gravity * 0.5 * dt;
+                p.position.addScaledVector(p.userData.velocity, dt);
+                p.scale.setScalar(p.userData.life);
+                p.material.opacity = p.userData.life;
+                p.material.transparent = true;
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score-val').textContent = Math.floor(state.score);
+            document.getElementById('coin-val').textContent = state.coins;
+            document.getElementById('speed-val').textContent = Math.floor(state.speed * 3.6); // m/s to km/h
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Запуск
+        init();
+    </script>
+</body>
+</html>
